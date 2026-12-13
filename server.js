@@ -81,6 +81,30 @@ const MAIL_PROMPT =
   'כשהוא שואל על מיילים, השתמש בהם. כשאתה מקריא מייל, אמור את שם השולח בלי כתובת המייל, ' +
   'וסכם את התוכן במילים שלך אלא אם ביקש שתקריא מילה במילה. אין לך אפשרות לשלוח, למחוק או לשנות מיילים.';
 
+// מודל הטקסט מוחלף אוטומטית כש-Google מוציאה אותו משימוש:
+// קודם המודל ש-Google עצמה ממליצה עליו בהודעת השגיאה, ואחר כך כינויים שתמיד מצביעים על הגרסה העדכנית.
+let currentModel = GEMINI_MODEL;
+const FALLBACK_MODELS = ['gemini-flash-lite-latest', 'gemini-flash-latest'];
+
+async function genText(params) {
+  const tried = new Set();
+  while (true) {
+    tried.add(currentModel);
+    try {
+      return await gen({ ...params, model: currentModel });
+    } catch (e) {
+      const msg = String(e.message || e);
+      const retired = /no longer available|is not found|NOT_FOUND|404|deprecated/i.test(msg);
+      if (!retired) throw e;
+      const suggested = (msg.match(/use models\/([\w.-]+)/) || [])[1];
+      const next = [suggested, ...FALLBACK_MODELS].find(m => m && !tried.has(m));
+      if (!next) throw e;
+      console.warn(`המודל ${currentModel} כבר לא זמין, עובר אוטומטית ל-${next}`);
+      currentModel = next;
+    }
+  }
+}
+
 // התאריך והשעה עכשיו בישראל, כדי ש-Gemini ידע מה היום
 function nowText() {
   const tz = 'Asia/Jerusalem';
@@ -102,7 +126,7 @@ async function askGemini(history) {
   ];
 
   for (let i = 0; i < 5; i++) {
-    const res = await gen({ model: GEMINI_MODEL, contents: history, config });
+    const res = await genText({ contents: history, config });
     const calls = res.functionCalls || [];
     if (!calls.length) return res.text || '';
 

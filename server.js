@@ -339,6 +339,19 @@ app.use('/yemot', router);
 
 app.listen(PORT, async () => {
   console.log(`השרת פועל על פורט ${PORT}, כתובת ה-API: /yemot`);
+
+  // ב-Render בחינם השרת נרדם אחרי 15 דקות בלי פניות. פנייה עצמית כל 10 דקות שומרת אותו ער.
+  // RENDER_EXTERNAL_URL מוגדר אוטומטית על ידי Render (במחשב הוא לא קיים, ואז זה לא פועל).
+  const selfUrl = process.env.KEEP_ALIVE_URL || process.env.RENDER_EXTERNAL_URL;
+  if (selfUrl) {
+    setInterval(() => {
+      fetch(`${selfUrl}/health`, { signal: AbortSignal.timeout(20000) }).catch(e =>
+        console.warn('פנייה עצמית נכשלה:', e.message)
+      );
+    }, 10 * 60 * 1000);
+    console.log(`פנייה עצמית כל 10 דקות אל ${selfUrl}/health`);
+  }
+
   if (TTS_MODE !== 'gemini') return;
   // הפתיחה נשמרת בימות המשיח. יוצרים אותה מחדש רק אם הטקסט או הקול השתנו (חוסך מכסה)
   const cacheFile = new URL('./greeting-cache.json', import.meta.url);

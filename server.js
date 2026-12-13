@@ -211,19 +211,33 @@ async function downloadRecording(filePath) {
 const TTS_MODELS = TTS_MODEL.split(',').map(s => s.trim()).filter(Boolean);
 const ttsBlockedUntil = {};
 
+// חלק ממודלי הקול מחזירים קול גולמי (PCM) בלי כותרת WAV. ימות המשיח צריך קובץ WAV תקין.
+function toWav(buf, mimeType = '') {
+  if (buf.subarray(0, 4).toString('latin1') === 'RIFF') return buf;
+  const rate = Number((mimeType.match(/rate=(\d+)/) || [])[1]) || 24000;
+  const h = Buffer.alloc(44);
+  h.write('RIFF', 0); h.writeUInt32LE(36 + buf.length, 4); h.write('WAVE', 8);
+  h.write('fmt ', 12); h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22);
+  h.writeUInt32LE(rate, 24); h.writeUInt32LE(rate * 2, 28); h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34);
+  h.write('data', 36); h.writeUInt32LE(buf.length, 40);
+  return Buffer.concat([h, buf]);
+}
+
 async function synthesize(text) {
   for (const model of TTS_MODELS) {
     if ((ttsBlockedUntil[model] || 0) > Date.now()) continue;
     try {
       const r = await gen({
         model,
-        contents: text,
+        // מודלי הקול הישנים (2.5) לפעמים מנסים לענות בטקסט, אז נותנים להם הוראת הקראה מפורשת
+        contents: model.includes('2.5') ? `הקרא בקול את הטקסט הבא, מילה במילה: ${text}` : text,
         config: {
           responseModalities: ['AUDIO'],
           speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: TTS_VOICE } } },
         },
       });
-      return Buffer.from(r.candidates[0].content.parts[0].inlineData.data, 'base64');
+      const part = r.candidates[0].content.parts[0].inlineData;
+      return toWav(Buffer.from(part.data, 'base64'), part.mimeType);
     } catch (e) {
       const msg = String(e.message || e);
       if (msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED')) {

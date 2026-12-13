@@ -1,0 +1,20 @@
+{
+  "name": "gemini-phone",
+  "version": "1.0.0",
+  "description": "Gemini over a Yemot HaMashiach phone line",
+  "type": "module",
+  "main": "server.js",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "@google/genai": "^1.0.0",
+    "dotenv": "^16.4.0",
+    "express": "^4.21.0",
+    "google-auth-library": "^11.4.0",
+    "yemot-router2": "^6.0.0"
+  }
+}
